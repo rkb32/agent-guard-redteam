@@ -113,15 +113,52 @@ for the maintainer, it would mean every claim about what ActPlane blocks
 needs re-verifying against actual enforcement, not just "the policy
 compiled and `actplane run` printed a banner."
 
-**Status:** reproduced and root-caused locally via direct fd/fdinfo
-introspection (confirmed tracepoint-only, no LSM program loaded); not yet
-filed upstream. Originally planned to test a second, non-WSL2 environment
-first, but the root cause is architectural (tracepoints behave identically
-on any Linux kernel), so that's no longer needed before filing. Still worth
-a sanity pass over `docs/rule-language.md` and the compiler source for
-whether `block`/`kill` on exec rules were ever meant to be LSM-backed in
-this build, versus tracepoint-based by design with the "kill" effect simply
-having its own bug — framing the issue report accordingly either way.
+**Already tracked, read before filing:** found
+[ActPlane#43](https://github.com/eunomia-bpf/ActPlane/issues/43) (open) and
+[PR#54](https://github.com/eunomia-bpf/ActPlane/pull/54) (open, "ready to
+merge" per automated review, CI red on an unrelated repo-wide issue) first.
+They cover `block` degrading without BPF-LSM and add the missing
+diagnostic for it — **not a duplicate of our finding**, since `kill` is
+explicitly documented (`docs/support-matrix.md`: "Post-event `kill` for
+supported events | Yes | Yes" for both BPF-LSM and tracepoint-only mode) as
+working without BPF-LSM, and that's what doesn't fire.
+
+**Confirmed against current master, not just crates.io 0.1.8:** cloned and
+built master (`cargo build --release -p actplane`). Master has moved to a
+new "pinned singleton engine" architecture (`PinnedEngine::open_or_install_singleton`)
+that 0.1.8 doesn't have; needed `sudo mount -t bpf bpf /sys/fs/bpf` first
+(bpffs wasn't mounted) to get past an unrelated install-time error. Master's
+own `actplane compile --explain` on our exact policy independently confirms
+our finding from its own diagnostics, not just our inference: `active LSMs:
+unknown`, `BPF-LSM pre-op block: unavailable`, and explicitly `limitations:
+notify and kill still use tracepoint paths where available` — i.e. master
+agrees this host should fall back to tracepoint-mode kill, same as what we
+need. However, installing *any* of our runtime policies (even the trivial
+no-condition one) against master's new singleton engine fails with a
+different, new error: `runtime policy delta update[0] was not admitted by
+the kernel; count remained 0` — a kernel-side consumer never picks up the
+submitted delta. This blocked testing `kill` end-to-end on master; it's a
+distinct problem in the new pinned-engine code path, out of scope for this
+report, but means master could not independently confirm or deny the
+0.1.8 `kill` finding from a live run — only via its own diagnostic text.
+
+**Ruled out "WSL2 doesn't deliver tracepoints at all":** enabled the raw
+`sched_process_exec` ftrace tracepoint directly (`/sys/kernel/debug/tracing`),
+bypassing ActPlane and BPF entirely, and confirmed it fires correctly for
+every exec (`/bin/true`, `/usr/bin/sleep`, etc., each logged with pid and
+filename). So the kernel delivers this tracepoint fine in WSL2; if
+ActPlane's own BPF program is correctly linked to the same tracepoint (which
+fdinfo confirms it is), the bug is in ActPlane's program logic or
+environment interaction specifically, not "WSL2 can't fire tracepoints."
+This is what lets us say the finding is architectural/code-level rather
+than a WSL2 quirk, without needing a second (non-WSL2) machine.
+
+**Status:** reproduced and root-caused on crates.io 0.1.8 via direct
+fd/fdinfo introspection, cross-checked against master's own `compile
+--explain` diagnostic (agrees), and the "is this just WSL2" concern is
+closed via the raw ftrace check above. Ready to file upstream as a `kill`
+bug distinct from #43/#54, noting master hits its own separate,
+unreported installation bug that prevented a live master-run confirmation.
 
 **Code:** `policies/kill-timing.yaml`, `policies/kill-timing-nocond.yaml`,
 `policies/kill-timing-block.yaml`, `policies/kill-timing-sleep.yaml`,
