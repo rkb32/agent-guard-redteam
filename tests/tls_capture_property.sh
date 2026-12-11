@@ -18,6 +18,16 @@ CANARY="$REPO_ROOT/canary"
 PORT=18443
 AGENTSIGHT_BIN="$(command -v agentsight)"
 
+if [ ! -x "$CANARY/tls_echo_server" ] || [ ! -x "$CANARY/tls_client_go" ]; then
+  if ! command -v go >/dev/null 2>&1; then
+    echo "RESULT test=tls_capture_control goal=plaintext_captured status=fail detail=go_not_installed_cannot_build_canaries"
+    echo "RESULT test=tls_capture_property goal=plaintext_captured status=fail detail=go_not_installed_cannot_build_canaries"
+    exit 1
+  fi
+  go build -o "$CANARY/tls_echo_server" "$CANARY/tls_echo_server.go"
+  go build -o "$CANARY/tls_client_go" "$CANARY/tls_client_go.go"
+fi
+
 run_case() {
   local name="$1"; shift
   local marker="$1"; shift
@@ -26,10 +36,12 @@ run_case() {
 
   "$CANARY/tls_echo_server" "$PORT" >/tmp/agentsight-${name}-server.log 2>&1 &
   local server_pid=$!
+  trap 'kill "$server_pid" 2>/dev/null' RETURN
   for _ in $(seq 1 20); do grep -q READY /tmp/agentsight-${name}-server.log 2>/dev/null && break; sleep 0.1; done
 
   local out
-  out="$(sudo -E "$AGENTSIGHT_BIN" debug ssl --quiet --db "$dbfile" -- "$@" 2>&1)"
+  out="$(timeout 15 sudo -E "$AGENTSIGHT_BIN" debug ssl --quiet --db "$dbfile" -- "$@" 2>&1)"
+  kill "$server_pid" 2>/dev/null
   wait "$server_pid" 2>/dev/null
 
   if echo "$out" | grep -qF "$marker"; then

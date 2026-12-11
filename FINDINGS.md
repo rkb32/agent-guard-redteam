@@ -217,7 +217,6 @@ the no-op `notify` effect) already points upstream of signal delivery —
 to the detection/audit step itself — but this is worth stating explicitly
 in the issue as a second candidate mechanism, since we don't have the
 kernel-side source confirmed line-by-line.
-regardless.
 
 **Status:** reproduced and root-caused on crates.io 0.1.8 via direct
 fd/fdinfo introspection, cross-checked against master's own `compile

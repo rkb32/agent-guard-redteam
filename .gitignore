@@ -1,2 +1,4 @@
 .actplane/
 results/*.csv
+canary/tls_echo_server
+canary/tls_client_go

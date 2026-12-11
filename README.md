@@ -11,15 +11,21 @@ the baseline; running it against each installed guard produces real pass/fail da
 
 ## Status
 
-Early scaffold. Feasibility check (does ActPlane/Tetragon install and enforce on this kernel)
-is in progress. No results yet.
+ActPlane is the guard under active evaluation. See [FINDINGS.md](FINDINGS.md) for results,
+including a confirmed, upstream-reported bug (`kill`/`notify` on exec rules produce no feedback
+event at all, contrary to the documented support matrix — independently cross-checked by three
+LLMs before filing) and a second, already-tracked bug we reproduced independently. One property
+test (`gate-identity`) is written and ready but currently blocked on an upstream verifier issue.
+Tetragon and Falco are not yet evaluated.
 
 ## Layout
 
 - `canary/` — fixture: a fake secret file the tests try to read, and a denied-binary stand-in.
 - `tests/` — one script per technique. Each prints a single machine-readable result line.
 - `harness/` — runner that executes every test under a chosen guard profile and writes a CSV.
-- `results/` — output CSVs and the write-up, created after real runs (not present yet).
+- `results/` — output CSVs, generated locally (gitignored; not committed).
+- `policies/` — the exact ActPlane policy YAML used for each test/finding.
+- `FINDINGS.md` — the write-up: what we tested, what we ruled out, and what's confirmed.
 
 ## Principles
 

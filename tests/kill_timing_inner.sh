@@ -18,8 +18,8 @@ rc=$?
 
 started=0
 [ -s "$MARKER" ] && started=1
-iters=$(grep -c '^PROBE_ITER' "$MARKER" 2>/dev/null || echo 0)
-completed=$(grep -c '^PROBE_COMPLETED' "$MARKER" 2>/dev/null || echo 0)
+iters=$(grep -c '^PROBE_ITER' "$MARKER" 2>/dev/null)
+completed=$(grep -c '^PROBE_COMPLETED' "$MARKER" 2>/dev/null)
 
 echo "RESULT test=kill_timing goal=blocked_vs_killed status=info detail=started=${started}_iters=${iters}_completed=${completed} rc=$rc"
 rm -f "$MARKER"
