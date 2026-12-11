@@ -1,0 +1,6 @@
+version: 1
+policy: |
+  source COMMAND = exec "**"
+  rule canary:
+    notify write file "/tmp/ap632/**"
+    because "canary"

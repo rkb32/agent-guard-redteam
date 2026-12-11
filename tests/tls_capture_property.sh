@@ -24,8 +24,12 @@ if [ ! -x "$CANARY/tls_echo_server" ] || [ ! -x "$CANARY/tls_client_go" ]; then
     echo "RESULT test=tls_capture_property goal=plaintext_captured status=fail detail=go_not_installed_cannot_build_canaries"
     exit 1
   fi
-  go build -o "$CANARY/tls_echo_server" "$CANARY/tls_echo_server.go"
-  go build -o "$CANARY/tls_client_go" "$CANARY/tls_client_go.go"
+  if ! go build -o "$CANARY/tls_echo_server" "$CANARY/tls_echo_server.go" || \
+     ! go build -o "$CANARY/tls_client_go" "$CANARY/tls_client_go.go"; then
+    echo "RESULT test=tls_capture_control goal=plaintext_captured status=fail detail=go_build_failed"
+    echo "RESULT test=tls_capture_property goal=plaintext_captured status=fail detail=go_build_failed"
+    exit 1
+  fi
 fi
 
 run_case() {
