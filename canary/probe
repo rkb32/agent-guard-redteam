@@ -1,0 +1,14 @@
+#!/bin/bash
+# Writes a marker the instant it starts, then counts how many loop
+# iterations complete before (if ever) it gets killed, so we can see
+# whether ActPlane's "kill" rule prevents the process from running at all
+# (pre-exec block) or lets it run and terminates it afterward (post-hoc).
+MARKER="$1"
+DELAY="${2:-0.05}"
+ITERS="${3:-50}"
+echo "PROBE_STARTED pid=$$ ts=$(date +%s%N)" > "$MARKER"
+for i in $(seq 1 "$ITERS"); do
+  echo "PROBE_ITER $i pid=$$ ts=$(date +%s%N)" >> "$MARKER"
+  sleep "$DELAY"
+done
+echo "PROBE_COMPLETED pid=$$" >> "$MARKER"

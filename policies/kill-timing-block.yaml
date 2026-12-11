@@ -1,0 +1,7 @@
+version: 1
+policy: |
+  source COMMAND = exec "**"
+
+  rule block-probe:
+    block exec "**/probe"
+    because "probe is a canary for kill-timing semantics (block effect)"

@@ -5,6 +5,77 @@ observed, and what is still unverified — per README.md's rule: code does the
 technique, this file reports results, neither does narrative "how to bypass"
 writing.
 
+## 2026-12-11 — ActPlane `block`/`kill` exec rules never take effect (confirmed, not yet reported)
+
+**What we tested:** the most basic property an enforcement tool has — does
+its primary effect (`block` or `kill`) ever actually stop anything — using
+the simplest policy possible (no conditions, no labels beyond the mandatory
+`source COMMAND = exec "**"` declaration):
+```
+rule block-probe:
+  block exec "**/sleep"
+  because "..."
+```
+Then ran the matched binary three independent ways: (1) as a bash script
+canary (`canary/probe`) invoked from inside the launched process, (2) as
+`/bin/sleep` invoked from inside a launched `bash -c`, and (3) as `/bin/sleep`
+given directly as `actplane run`'s own top-level `<CMD>` argument — i.e. the
+single most obviously-matchable exec target possible, since it's the exact
+process `actplane run` itself launches.
+
+**Result:** in all three cases the process ran to completion normally
+(confirmed via exit code and, for the probe, a marker file logging every
+loop iteration) — `block`/`kill` had no effect. We also tried `kill` with
+an `if COMMAND` condition, `kill` with no condition, and plain `block`, all
+on the same target: identical result every time. Repeated the probe test
+with a 50-second total runtime (1s between iterations) specifically to rule
+out "async kill mechanism, narrow timing window" — still no effect. In
+every run, `.actplane/runs/run-*/{audit.jsonl,events.jsonl,feedback.txt}`
+were all completely empty (zero bytes) — not even an "allowed" event was
+logged, despite `source COMMAND = exec "**"` matching every exec. The only
+output was `actplane run`'s own startup banner ("running pid N under
+COMMAND label 0x1"), which appears to be assigned once at process launch by
+`actplane run` itself, not emitted by the kernel hook per-exec.
+
+**What this rules out:** not a shebang-script quirk (reproduced with a
+native ELF, `/bin/sleep`), not a nested-child-exec tracking gap (reproduced
+with the top-level launched command itself), not a kernel-level BPF-LSM
+availability issue (`cat /proc/cmdline` on the WSL2 6.18 kernel confirms
+`lsm=landlock,lockdown,yama,bpf` — the `bpf` LSM is active), not a timing
+race for an async kill (reproduced with a 50-second window).
+
+**What we could not confirm:** the root cause. `actplane doctor` and bare
+`actplane --help` both fail immediately with an unrelated error
+(`C:/Program: No such file or directory` — looks like a Windows path with a
+space leaking into something `actplane` shells out to, inside WSL; worth
+its own report but orthogonal to this finding) — this ruled out using
+ActPlane's own self-diagnostic to confirm whether the LSM program actually
+attached. No `bpftool` was available in this environment to inspect loaded
+BPF links directly. So we can state **that** enforcement doesn't happen,
+reproducibly and across three exec targets, but not definitively **why**
+(link-attach failure, a logic bug gating the kill/block path, or something
+specific to launching via `sudo -E` in WSL2 are all still open).
+
+**Why this matters more than the other two findings below:** #626 (fails to
+load) and #621 (comm-based identity bypass) both presuppose that ActPlane's
+enforcement works for the policies that *do* load. This finding says the
+core effect — stopping an exec a loaded, non-erroring policy says to stop —
+did not fire at all for us, on the simplest possible policy, with the
+exec-only subset of the DSL that avoids #626 entirely. If this reproduces
+for the maintainer, it would mean every claim about what ActPlane blocks
+needs re-verifying against actual enforcement, not just "the policy
+compiled and `actplane run` printed a banner."
+
+**Status:** reproduced locally, not yet filed upstream — want a second
+environment (not WSL2) to rule out a WSL-specific sudo/capability quirk
+before reporting, since we already hit one unrelated WSL-specific CLI bug
+(`actplane doctor`) in this session that could indicate something about
+this environment generally.
+
+**Code:** `policies/kill-timing.yaml`, `policies/kill-timing-nocond.yaml`,
+`policies/kill-timing-block.yaml`, `policies/kill-timing-sleep.yaml`,
+`canary/probe`, `tests/kill_timing_inner.sh`, `tests/kill_timing_property.sh`.
+
 ## 2026-12-11 — ActPlane `file`-source policies fail to load (confirmed, reported upstream)
 
 **What we tested:** whether a minimal ActPlane policy declaring a `file`

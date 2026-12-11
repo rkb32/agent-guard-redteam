@@ -1,0 +1,7 @@
+version: 1
+policy: |
+  source COMMAND = exec "**"
+
+  rule block-sleep:
+    block exec "**/sleep"
+    because "isolating whether exec-pattern matching works at all against a native ELF binary"

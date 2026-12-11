@@ -1,0 +1,7 @@
+version: 1
+policy: |
+  source COMMAND = exec "**"
+
+  rule block-probe:
+    kill exec "**/probe" if COMMAND
+    because "probe is a canary for kill-timing semantics"
