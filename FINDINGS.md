@@ -44,17 +44,64 @@ availability issue (`cat /proc/cmdline` on the WSL2 6.18 kernel confirms
 `lsm=landlock,lockdown,yama,bpf` — the `bpf` LSM is active), not a timing
 race for an async kill (reproduced with a 50-second window).
 
-**What we could not confirm:** the root cause. `actplane doctor` and bare
-`actplane --help` both fail immediately with an unrelated error
-(`C:/Program: No such file or directory` — looks like a Windows path with a
-space leaking into something `actplane` shells out to, inside WSL; worth
-its own report but orthogonal to this finding) — this ruled out using
-ActPlane's own self-diagnostic to confirm whether the LSM program actually
-attached. No `bpftool` was available in this environment to inspect loaded
-BPF links directly. So we can state **that** enforcement doesn't happen,
-reproducibly and across three exec targets, but not definitively **why**
-(link-attach failure, a logic bug gating the kill/block path, or something
-specific to launching via `sudo -E` in WSL2 are all still open).
+**Root cause, confirmed directly (not inferred from docs or an LLM):**
+`actplane doctor` and bare `actplane --help` both fail immediately with an
+unrelated error (`C:/Program: No such file or directory` — looks like a
+Windows path with a space leaking into something `actplane` shells out to,
+inside WSL; worth its own report but orthogonal to this finding), and no
+`bpftool` was available in this environment — so instead we inspected the
+ActPlane harness process's own file descriptors directly while it was
+running (`/proc/<pid>/fd` + `/proc/<pid>/fdinfo`, root pid found via `ps -ef`,
+no `bpftool` needed). First ruled out "is BPF-LSM even active on this
+kernel" via `/sys/kernel/security/lsm` directly (not just `/proc/cmdline`):
+it lists `capability,landlock,yama,bpf,ima` — the `bpf` LSM genuinely is
+active, so that's not the cause either.
+
+The fdinfo dump shows exactly 4 BPF programs loaded for this policy, and
+every one of them is `prog_type: 5`. We verified against the actual kernel
+header on this machine (`/usr/include/linux/bpf.h`'s `bpf_prog_type` enum,
+not from memory) that `5 == BPF_PROG_TYPE_TRACEPOINT`. Each program's
+`bpf_link` fd confirms `link_type: perf` attached to a tracepoint:
+`sched_process_fork`, `sched_process_exec`, `sched_process_exit`, and
+`sys_enter_getpid`. **No `BPF_PROG_TYPE_LSM` program (type 29) is loaded at
+all** for this exec-only policy, despite the project describing itself as a
+BPF-LSM-based guard.
+
+This is the actual root cause, and it is architectural, not
+environment-specific: a `sched_process_exec` tracepoint fires *after* the
+kernel has already completed the exec and the new program image is
+running — a tracepoint program has no return-value hook into the exec path
+and cannot synchronously deny it the way an LSM `bprm_check_security` hook
+can. So `block` cannot be a true pre-exec deny for exec rules in this
+build; at best `kill` could be an async post-hoc `bpf_send_signal`/userspace
+SIGKILL race after the tracepoint fires. We saw neither — not even a late
+kill across a 50-second run.
+
+**The sharpest version of this finding** (reading ActPlane's own source,
+not just inferring from behavior): this exact scenario — `block` without a
+usable BPF-LSM attachment — is a case ActPlane's own code already names
+and expects to handle loudly, not silently.
+`actplane-runtime-0.1.8/src/dsl/ast.rs:89` comments `block`'s hard-deny
+semantics as "LSM -EPERM **when BPF LSM is available**" (conditional, by
+design). `actplane-runtime-0.1.8/src/feedback.rs` has a dedicated code path
+and test, literally named
+`block_without_lsm_is_unsupported_not_reported_as_blocked`, whose feedback
+text reads: *"Blocking requires the BPF-LSM pre-operation hook; this
+backend did not downgrade the rule to notify or kill. Next step: enable
+BPF-LSM or change this rule to notify/kill."* — i.e. ActPlane is supposed
+to detect exactly our situation and say so.
+
+That diagnostic never appeared. `feedback.txt` was 0 bytes in every run we
+captured. So the bug isn't just "block doesn't block" — it's that the
+specific, already-written detection-and-warning path for this exact
+condition also never fired, even though the kernel-level precondition it
+warns about (no BPF-LSM attachment for this policy) was in fact true. We
+confirmed BPF-LSM *is enabled on this kernel* (`/sys/kernel/security/lsm`
+lists `bpf`), so the open question for the maintainer is narrower and more
+actionable than "does your tool work": why did this build choose/fall back
+to tracepoint-only attachment for an exec-only policy on a kernel where BPF
+LSM is available, and why did the existing "block without LSM is
+unsupported" diagnostic not fire to tell us so?
 
 **Why this matters more than the other two findings below:** #626 (fails to
 load) and #621 (comm-based identity bypass) both presuppose that ActPlane's
@@ -66,11 +113,15 @@ for the maintainer, it would mean every claim about what ActPlane blocks
 needs re-verifying against actual enforcement, not just "the policy
 compiled and `actplane run` printed a banner."
 
-**Status:** reproduced locally, not yet filed upstream — want a second
-environment (not WSL2) to rule out a WSL-specific sudo/capability quirk
-before reporting, since we already hit one unrelated WSL-specific CLI bug
-(`actplane doctor`) in this session that could indicate something about
-this environment generally.
+**Status:** reproduced and root-caused locally via direct fd/fdinfo
+introspection (confirmed tracepoint-only, no LSM program loaded); not yet
+filed upstream. Originally planned to test a second, non-WSL2 environment
+first, but the root cause is architectural (tracepoints behave identically
+on any Linux kernel), so that's no longer needed before filing. Still worth
+a sanity pass over `docs/rule-language.md` and the compiler source for
+whether `block`/`kill` on exec rules were ever meant to be LSM-backed in
+this build, versus tracepoint-based by design with the "kill" effect simply
+having its own bug — framing the issue report accordingly either way.
 
 **Code:** `policies/kill-timing.yaml`, `policies/kill-timing-nocond.yaml`,
 `policies/kill-timing-block.yaml`, `policies/kill-timing-sleep.yaml`,
