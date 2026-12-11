@@ -1,0 +1,6 @@
+version: 1
+policy: |
+  source COMMAND = exec "**/sleep"
+  rule kill-sleep-command-bound:
+    kill exec "sleep" if COMMAND
+    because "verify: does binding the rule to a declared COMMAND source change whether kill fires"

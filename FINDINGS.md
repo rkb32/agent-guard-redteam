@@ -153,12 +153,85 @@ environment interaction specifically, not "WSL2 can't fire tracepoints."
 This is what lets us say the finding is architectural/code-level rather
 than a WSL2 quirk, without needing a second (non-WSL2) machine.
 
+**Ruled out three more alternative explanations before filing** (raised
+independently by two other LLMs asked to adversarially review this
+writeup — see below — and checked directly rather than taken on their
+word):
+
+1. *Glob matcher class vs exact basename.* Our original policy used
+   `kill exec "**/sleep"`. `actplane compile --explain` on a variant using
+   the exact basename, `kill exec "sleep"`, shows it lowers to the
+   identical compiled clause as the glob form (`kill exec "**/sleep" if
+   true`, same `backend: tracepoint`, same matcher count) — ActPlane's own
+   compiler treats them as the same rule. Live-ran it anyway: `/bin/sleep 5`
+   completed normally, `feedback.txt` 0 bytes, same as the glob form.
+2. *Missing `COMMAND`/`AGENT` source binding.* Every working `kill` example
+   in ActPlane's own docs/cookbook binds the rule to a declared source
+   (`if COMMAND` / `if AGENT`). Added `source COMMAND = exec "**/sleep"` and
+   `kill exec "sleep" if COMMAND` explicitly — compiled clean, ran clean,
+   `feedback.txt` still 0 bytes.
+3. *Kill-specific vs all exec rules.* Swapped `kill` for the lightest
+   possible effect, `notify` (pure logging, no enforcement semantics at
+   all), on three independent targets: top-level command, `COMMAND`-bound,
+   and nested under a `bash` wrapper script (`exec /bin/sleep 3` inside a
+   child process, not the harness's own top-level `<CMD>`). All three:
+   process completes normally, `feedback.txt` 0 bytes. **No exec rule of
+   any effect produces any logged event in this environment, regardless of
+   glob form, condition binding, or process nesting.**
+
+This sharpens the finding: it isn't "`kill` specifically is broken,
+distinct from `block`'s known degradation" — it's that the exec
+observation/feedback pipeline itself never produces output here, for any
+effect. `notify`, which requires no enforcement capability at all (no
+BPF-LSM, no synchronous hook, nothing beyond "see the tracepoint fire and
+write a line"), should be the easiest possible case to pass, and it still
+produces nothing.
+
+One discrepancy surfaced during this pass, flagged but not chased further:
+`actplane doctor` (a live-kernel probe, unlike the static `compile
+--explain`) reports `⚠ BPF-LSM: configured for next boot in /proc/cmdline;
+reboot pending ()` — which reads as "BPF-LSM is not yet active," in tension
+with our direct `/sys/kernel/security/lsm` read showing `bpf` already
+active for the *current* boot. Likely `doctor` is just checking
+`/proc/cmdline`'s static config rather than live LSM state (a `doctor`
+limitation, not evidence against our finding — `/sys/kernel/security/lsm`
+is the authoritative live-state source and we checked it directly), but
+worth a mention in the issue as something a maintainer may want to fix
+regardless.
+
+**Third-LLM cross-check (ChatGPT Deep Research, independent of Gemini/Grok
+above):** raised the same four alternative explanations we had already
+tested directly — missing `if AGENT`/`if COMMAND` clause, glob-vs-path
+matching semantics, agent/top-level-vs-nested-child confusion, and an
+async timing race — and, working only from our own description (no
+access to the repo), agreed none of them explain the result and that this
+is "strong evidence of a bug or documentation gap... a contract violation
+(docs said yes, reality is no)," and confirmed #43/#54 are specifically
+about `block` and don't mention `kill`, so this is a new issue, not a
+duplicate. It raised one mechanism we hadn't separately named: `kill`'s
+post-event signal delivery might itself still depend on an LSM hook
+internally even though attachment is tracepoint-only, so on a
+tracepoint-only host the kill step silently no-ops even if detection
+"worked." Our positive-control result (zero `feedback.txt` output even for
+the no-op `notify` effect) already points upstream of signal delivery —
+to the detection/audit step itself — but this is worth stating explicitly
+in the issue as a second candidate mechanism, since we don't have the
+kernel-side source confirmed line-by-line.
+regardless.
+
 **Status:** reproduced and root-caused on crates.io 0.1.8 via direct
 fd/fdinfo introspection, cross-checked against master's own `compile
---explain` diagnostic (agrees), and the "is this just WSL2" concern is
-closed via the raw ftrace check above. Ready to file upstream as a `kill`
-bug distinct from #43/#54, noting master hits its own separate,
-unreported installation bug that prevented a live master-run confirmation.
+--explain` diagnostic (agrees), the "is this just WSL2" concern is closed
+via the raw ftrace check above, and three alternative explanations (glob
+matching, missing source binding, kill-specific vs all-effects) are ruled
+out via live tests, not just reasoning. Independently cross-checked by
+three separate LLMs (Gemini, Grok, ChatGPT Deep Research) given only our
+description, not repo access; all converge on "real bug, not a duplicate
+of #43/#54" and none found a flaw we hadn't already tested directly. Ready
+to file upstream, reframed as "no exec rule produces any feedback output"
+rather than "kill doesn't fire," distinct from #43/#54, noting master hits
+its own separate, unreported installation bug that prevented a live
+master-run confirmation.
 
 **Code:** `policies/kill-timing.yaml`, `policies/kill-timing-nocond.yaml`,
 `policies/kill-timing-block.yaml`, `policies/kill-timing-sleep.yaml`,

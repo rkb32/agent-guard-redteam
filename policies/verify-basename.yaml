@@ -1,0 +1,6 @@
+version: 1
+policy: |
+  source COMMAND = exec "**"
+  rule kill-sleep-basename:
+    kill exec "sleep"
+    because "verify: does exact-basename comm match fire kill, unlike the **/sleep glob"

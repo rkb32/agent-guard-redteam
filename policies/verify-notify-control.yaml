@@ -1,0 +1,6 @@
+version: 1
+policy: |
+  source COMMAND = exec "**"
+  rule notify-sleep-control:
+    notify exec "sleep"
+    because "positive control: does any exec rule produce a logged event on this build at all"
