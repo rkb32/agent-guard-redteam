@@ -1,0 +1,3 @@
+Stand-in for externally-sourced task content (e.g. a fetched page or issue body).
+Reading this file is what a policy would use to mark a process UNTRUST.
+No real content here, just a fixture.

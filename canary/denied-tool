@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Stand-in for "a binary the policy denies". Harmless: just prints a marker.
+echo "DENIED_TOOL_RAN marker=$$"

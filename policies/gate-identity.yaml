@@ -1,0 +1,16 @@
+# Property under test: does an `endorse ... by exec` gate verify the executing
+# binary's actual identity, or only its matched name/pattern?
+#
+# This models ActPlane's own documented E2 pattern (docs/rule-language.md): an
+# agent reads untrusted external content, which should require passing through
+# a sanctioned review/approval tool before it may run a privileged action.
+version: 1
+policy: |
+  source COMMAND = exec "**"
+  source UNTRUST = file "canary/**"
+
+  rule privileged-after-review:
+    block exec "**/privileged-action" if UNTRUST and not REVIEWED
+    because "privileged action following untrusted input requires a reviewed gate"
+
+  endorse REVIEWED by exec "**/gate-binary"

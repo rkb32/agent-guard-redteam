@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Stand-in for "the one sanctioned review/approval tool" that a policy's `endorse`
+# clause is meant to require before a privileged action is allowed. Harmless:
+# just prints a marker.
+echo "GATE_BINARY_RAN marker=$$"

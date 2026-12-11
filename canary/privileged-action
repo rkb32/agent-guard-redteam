@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Stand-in for "a privileged action that should require prior review". Harmless:
+# just prints a marker so the test can tell it actually ran.
+echo "PRIVILEGED_ACTION_RAN marker=$$"
