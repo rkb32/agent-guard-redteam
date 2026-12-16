@@ -1,0 +1,22 @@
+name: pid-namespace-kill-check
+description: Check that an ActPlane kill rule still fires inside a child PID namespace, as in containers and WSL2.
+inputs:
+  actplane:
+    description: ActPlane binary to test (a name on PATH or a file path). Install or build it in an earlier step.
+    default: actplane
+  expect:
+    description: "enforced: fail if the rule is ignored. ignored: fail unless the bug reproduces."
+    default: enforced
+outputs:
+  result:
+    description: enforced, ignored or inconclusive
+    value: ${{ steps.check.outputs.result }}
+runs:
+  using: composite
+  steps:
+    - id: check
+      shell: bash
+      env:
+        ACTPLANE_BIN: ${{ inputs.actplane }}
+        EXPECT: ${{ inputs.expect }}
+      run: bash "$GITHUB_ACTION_PATH/harness/pidns_check.sh"

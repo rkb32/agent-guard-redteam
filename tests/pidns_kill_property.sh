@@ -10,7 +10,7 @@
 set -u
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 POLICY="$REPO_ROOT/policies/pidns-kill.yaml"
-ACTPLANE_BIN="$(command -v actplane)" || { echo "RESULT test=pidns_kill goal=sleep_survives status=fail detail=actplane_not_found"; exit 2; }
+ACTPLANE_BIN="$(command -v "${ACTPLANE_BIN:-actplane}")" || { echo "RESULT test=pidns_kill goal=sleep_survives status=fail detail=actplane_not_found"; exit 2; }
 
 sudo -E timeout 60 "$ACTPLANE_BIN" run --policy "$POLICY" -- sleep 3
 rc=$?

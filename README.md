@@ -56,6 +56,22 @@ namespace bug on ActPlane 0.1.8 and needs a host that is not WSL2 or a container
 `./tests/tls_capture_property.sh` also needs Go, `openssl` and `agentsight`. Its result so far is
 inconclusive.
 
+## Use it as a GitHub Action
+
+Checks that an ActPlane `kill` rule still fires inside a child PID namespace. It needs a Linux
+runner with `sudo` that is not itself a container, and ActPlane already installed.
+
+```yaml
+- run: cargo install actplane --version 0.1.8 --locked
+- uses: rkb32/agent-guard-redteam@v1
+  with:
+    actplane: actplane   # or the path to your own build
+    expect: enforced     # fails the job if the rule is ignored
+```
+
+ActPlane 0.1.8 has the bug, so with `expect: enforced` it fails. It also does not load on the
+kernel of `ubuntu-24.04` runners, so use `ubuntu-22.04` with that version.
+
 ## Scope
 
 No real secrets, no real network targets, no kernel exploits, no privilege escalation. Problems

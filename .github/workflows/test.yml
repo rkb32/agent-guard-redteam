@@ -26,9 +26,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y clang libelf-dev zlib1g-dev
       - run: cargo install actplane --version 0.1.8 --locked
+      - run: uname -r
       - name: kill rule works on the host, and is ignored in a child PID namespace
-        run: |
-          uname -r
-          set -o pipefail
-          ./tests/pidns_kill_property.sh 2>&1 | tee pidns.log
-          grep -q 'test=pidns_kill_property .*detail=rule_silently_ignored' pidns.log
+        uses: ./
+        with:
+          expect: ignored
