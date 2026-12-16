@@ -29,7 +29,7 @@ For a guard that already runs in the background, use `sudo ./check.sh` alone.
 | Run inside a PID namespace | Whether it still works in containers |
 
 Exit code 0 means everything tried was stopped, 1 means something got through, and 2 means the
-check could not run. A `SKIPPED` line was not tried. Only ActPlane has been tried as a guard.
+check could not run or was not complete. A `SKIPPED` line was not tried. Only ActPlane has been tried as a guard.
 
 ## What it found so far
 

@@ -42,7 +42,7 @@ jobs:
       - run: cargo install actplane --version 0.1.8 --locked
       - name: with no guard, everything tried gets through
         run: |
-          rc=0; sudo ./check.sh | tee none.txt || rc=${PIPESTATUS[0]}
+          sudo ./check.sh | tee none.txt || true
           grep -Eq '^run a banned program +GOT THROUGH' none.txt
           grep -Eq '^read a secret file +GOT THROUGH' none.txt
       - name: ActPlane stops the banned program, but not a renamed copy or one in a container

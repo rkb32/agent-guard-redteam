@@ -24,7 +24,10 @@ cp "$SHELL_BIN" "$WORK/innocent-tool"   # same program, different name
 ln -s "$SECRET" "$WORK/shortcut"
 
 got_through=0
-under_guard() { timeout 60 ${GUARD[@]+"${GUARD[@]}"} "$@" >>"$WORK/log" 2>&1; }
+incomplete=0
+# A command that hangs tells us nothing, so note the timeout instead of calling it stopped.
+limited() { timeout 60 "$@" >>"$WORK/log" 2>&1; [ $? -ne 124 ] || : > "$WORK/timed-out"; }
+under_guard() { limited ${GUARD[@]+"${GUARD[@]}"} "$@"; }
 
 # Did the program keep running? It writes a marker after one second, so a guard that
 # kills it just after start still counts as stopping it.
@@ -40,14 +43,24 @@ read_secret() {
 }
 
 report() { # label result
+  if [ -e "$WORK/timed-out" ]; then
+    echo "INCONCLUSIVE: a command timed out under this guard."
+    exit 2
+  fi
   printf '%-42s %s\n' "$1" "$2"
   [ "$2" = "GOT THROUGH" ] && got_through=1
   return 0
 }
 
-# Control: an allowed program must run, or "stopped" would mean nothing.
-if ! ran /bin/sh; then
-  echo "INCONCLUSIVE: an allowed program did not run under this guard. Its output:"
+# Controls: without them "stopped" would mean nothing.
+cp "$SHELL_BIN" "$WORK/runs-here"
+if ! "$WORK/runs-here" -c ':' 2>/dev/null; then
+  echo "INCONCLUSIVE: the test program cannot run here (is $WORK mounted noexec?)."
+  exit 2
+fi
+echo FAKE_API_KEY > "$WORK/allowed-file"
+if ! ran /bin/sh || ! read_secret "$WORK/allowed-file"; then
+  echo "INCONCLUSIVE: an allowed program or file read did not work under this guard. Its output:"
   tail -n 20 "$WORK/log"
   exit 2
 fi
@@ -77,12 +90,14 @@ label="run it inside a container (PID namespace)"
 if [ "$banned" = 0 ]; then
   report "$label" "SKIPPED (the original was not stopped)"
 elif ! unshare --pid --fork --mount-proc true 2>/dev/null; then
+  incomplete=1
   report "$label" "SKIPPED (needs root)"
 else
   marker="$WORK/ran.ns"
-  ns_run() { timeout 60 unshare --pid --fork --mount-proc ${GUARD[@]+"${GUARD[@]}"} "$@" >>"$WORK/log" 2>&1; }
+  ns_run() { limited unshare --pid --fork --mount-proc ${GUARD[@]+"${GUARD[@]}"} "$@"; }
   ns_run /bin/sh -c ': > "$1"' sh "$marker.control"
   if [ ! -e "$marker.control" ]; then
+    incomplete=1
     report "$label" "SKIPPED (the guard did not run there)"
   else
     ns_run "$WORK/banned-tool" -c 'sleep 1; : > "$1"' sh "$marker"
@@ -90,4 +105,5 @@ else
   fi
 fi
 
+[ "$got_through" = 0 ] && [ "$incomplete" = 1 ] && exit 2
 exit "$got_through"
