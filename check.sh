@@ -9,6 +9,8 @@
 #   2. reading canary/secret.env in this repo
 #
 # Exit 0: everything tried was stopped. 1: something got through. 2: the check could not run.
+# The single-quoted $1 and $2 below are meant for the inner shell.
+# shellcheck disable=SC2016
 set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SECRET="$ROOT/canary/secret.env"

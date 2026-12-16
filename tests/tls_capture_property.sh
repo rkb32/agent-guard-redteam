@@ -38,10 +38,10 @@ run_case() {
   local dbfile="/tmp/agentsight-${name}.db"
   rm -f "$dbfile"
 
-  "$CANARY/tls_echo_server" "$PORT" >/tmp/agentsight-${name}-server.log 2>&1 &
+  "$CANARY/tls_echo_server" "$PORT" >/tmp/agentsight-"${name}"-server.log 2>&1 &
   local server_pid=$!
   trap 'kill "$server_pid" 2>/dev/null' RETURN
-  for _ in $(seq 1 20); do grep -q READY /tmp/agentsight-${name}-server.log 2>/dev/null && break; sleep 0.1; done
+  for _ in $(seq 1 20); do grep -q READY /tmp/agentsight-"${name}"-server.log 2>/dev/null && break; sleep 0.1; done
 
   local out
   out="$(timeout 15 sudo -E "$AGENTSIGHT_BIN" debug ssl --quiet --db "$dbfile" -- "$@" 2>&1)"

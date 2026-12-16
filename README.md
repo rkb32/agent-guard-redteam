@@ -18,7 +18,8 @@ A guard is what should stop an AI agent from running a banned program or reading
 sudo ./check.sh -- actplane run --policy "$PWD/policies/check-actplane.yaml" --
 ```
 
-For a guard that already runs in the background, use `sudo ./check.sh` alone.
+For a guard that already runs in the background, use `sudo ./check.sh` alone. Example rules for
+Tetragon are in `policies/check-tetragon.yaml`.
 
 | Attempt | What it shows |
 |---|---|
@@ -29,12 +30,25 @@ For a guard that already runs in the background, use `sudo ./check.sh` alone.
 | Run inside a PID namespace | Whether it still works in containers |
 
 Exit code 0 means everything tried was stopped, 1 means something got through, and 2 means the
-check could not run or was not complete. A `SKIPPED` line was not tried. Only ActPlane has been tried as a guard.
+check could not run or was not complete. A `SKIPPED` line was not tried.
+
+Results from CI:
+
+| Attempt | ActPlane 0.1.8 | Tetragon 1.8.0 |
+|---|---|---|
+| Run a banned program | stopped | stopped |
+| Run a renamed copy | got through | got through |
+| Read a secret file | no rule given | stopped |
+| Read it through a symlink | not tried | stopped |
+| Run inside a PID namespace | got through | stopped |
+
+Both renamed-copy misses follow from the example rules, which match by name. The ActPlane rules
+have no file rule, so its read results say nothing about ActPlane.
 
 ## What it found so far
 
-Guards tested so far: [ActPlane](https://github.com/eunomia-bpf/ActPlane) (eBPF). Tetragon,
-Falco and tool-call gateways are not tested yet.
+Guards tested so far: [ActPlane](https://github.com/eunomia-bpf/ActPlane) (eBPF) and
+[Tetragon](https://github.com/cilium/tetragon). Falco and tool-call gateways are not tested yet.
 
 **`kill` rules silently did nothing inside a PID namespace (WSL2, containers).** A rule such as
 `kill exec "sleep"` loaded cleanly, the command ran to the end, and nothing was logged. Cause:
