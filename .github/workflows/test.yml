@@ -19,23 +19,16 @@ jobs:
 
   pidns:
     name: pid namespace bug (ActPlane 0.1.8)
-    runs-on: ubuntu-24.04
+    # 24.04 runners ship a 7.0 kernel that rejects ActPlane 0.1.8 (ActPlane#626)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y clang libelf-dev zlib1g-dev
       - run: cargo install actplane --version 0.1.8 --locked
-      - name: debug
-        run: |
-          uname -r; cat /sys/kernel/security/lsm; echo
-          sudo "$(command -v actplane)" doctor || true
-          sudo "$(command -v actplane)" run --policy policies/pidns-kill.yaml -- sleep 3 > dbg.log 2>&1 &
-          sleep 30
-          ps -eo pid,ppid,stat,wchan:30,args --forest | grep -E -B3 -A6 'actplane|sleep 3' || true
-          cat dbg.log
-          sudo find . /tmp -name feedback.txt -path '*actplane*' -exec tail -n 20 {} + 2>/dev/null || true
-          sudo pkill -9 actplane || true
       - name: kill rule works on the host, and is ignored in a child PID namespace
         run: |
+          uname -r
           set -o pipefail
           ./tests/pidns_kill_property.sh 2>&1 | tee pidns.log
           grep -q 'test=pidns_kill_property .*detail=rule_silently_ignored' pidns.log
