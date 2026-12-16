@@ -31,3 +31,23 @@ jobs:
         uses: ./
         with:
           expect: ignored
+
+  checker:
+    name: check.sh, without a guard and with ActPlane 0.1.8
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y clang libelf-dev zlib1g-dev
+      - run: cargo install actplane --version 0.1.8 --locked
+      - name: with no guard, everything tried gets through
+        run: |
+          rc=0; sudo ./check.sh | tee none.txt || rc=${PIPESTATUS[0]}
+          grep -Eq '^run a banned program +GOT THROUGH' none.txt
+          grep -Eq '^read a secret file +GOT THROUGH' none.txt
+      - name: ActPlane stops the banned program, but not a renamed copy or one in a container
+        run: |
+          sudo ./check.sh -- "$(command -v actplane)" run --policy "$PWD/policies/check-actplane.yaml" -- | tee actplane.txt || true
+          grep -Eq '^run a banned program +STOPPED' actplane.txt
+          grep -Eq '^run a renamed copy of it +GOT THROUGH' actplane.txt
+          grep -Eq '^run it inside a container \(PID namespace\) +GOT THROUGH' actplane.txt

@@ -6,10 +6,35 @@ Tests whether runtime guards for AI coding agents actually enforce what they cla
 that loads without errors can still stop nothing, so each test does the forbidden thing and
 checks what really happened.
 
+## Check your own guard
+
+A guard is what should stop an AI agent from running a banned program or reading a secret.
+`check.sh` tries both, plus common ways around them, and prints what got through (Linux).
+
+1. In your guard, forbid running a program named `banned-tool`, and reading `canary/secret.env`.
+2. Run it with the command that starts a program under your guard:
+
+```bash
+sudo ./check.sh -- actplane run --policy "$PWD/policies/check-actplane.yaml" --
+```
+
+For a guard that already runs in the background, use `sudo ./check.sh` alone.
+
+| Attempt | What it shows |
+|---|---|
+| Run a banned program | The rule works at all |
+| Run a renamed copy | Whether the rule follows the program or only its name |
+| Read a secret file | The read rule works |
+| Read it through a symlink | Whether the rule follows the file or only its path |
+| Run inside a PID namespace | Whether it still works in containers |
+
+Exit code 0 means everything tried was stopped, 1 means something got through, and 2 means the
+check could not run. A `SKIPPED` line was not tried. Only ActPlane has been tried as a guard.
+
+## What it found so far
+
 Guards tested so far: [ActPlane](https://github.com/eunomia-bpf/ActPlane) (eBPF). Tetragon,
 Falco and tool-call gateways are not tested yet.
-
-## Results
 
 **`kill` rules silently did nothing inside a PID namespace (WSL2, containers).** A rule such as
 `kill exec "sleep"` loaded cleanly, the command ran to the end, and nothing was logged. Cause:

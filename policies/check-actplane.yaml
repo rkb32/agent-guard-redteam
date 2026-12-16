@@ -1,0 +1,9 @@
+# Example rules for check.sh. It has no rule for canary/secret.env, so the read is expected to
+# get through.
+version: 1
+policy: |
+  source COMMAND = exec "**"
+
+  rule kill-banned:
+    kill exec "banned-tool" if COMMAND
+    because "check.sh"
