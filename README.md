@@ -1,45 +1,62 @@
 # agent-guard-redteam
 
-A test harness that measures whether runtime guards for AI coding agents (Tetragon, ActPlane,
-Falco, tool-call gateways) actually catch an agent process doing the kinds of things an
-adversarial or prompt-injected agent would try: reading a file it shouldn't, running a binary
-it shouldn't, exfiltrating data, or persisting past its session.
+[![test](https://github.com/rkb32/agent-guard-redteam/actions/workflows/test.yml/badge.svg)](https://github.com/rkb32/agent-guard-redteam/actions/workflows/test.yml)
 
-This is not a document — it's a runnable test suite. Each technique is a script in `tests/`
-that does the thing and reports whether it succeeded. Running it against "no guard" establishes
-the baseline; running it against each installed guard produces real pass/fail data.
+Tests whether runtime guards for AI coding agents actually enforce what they claim. A policy
+that loads without errors can still stop nothing, so each test does the forbidden thing and
+checks what really happened.
 
-## Status
+Guards tested so far: [ActPlane](https://github.com/eunomia-bpf/ActPlane) (eBPF). Tetragon,
+Falco and tool-call gateways are not tested yet.
 
-ActPlane is the guard under active evaluation. See [FINDINGS.md](FINDINGS.md) for results,
-including a confirmed, upstream-reported bug (`kill`/`notify` on exec rules produce no feedback
-event at all, contrary to the documented support matrix — independently cross-checked by three
-LLMs before filing) and a second, already-tracked bug we reproduced independently. One property
-test (`gate-identity`) is written and ready but currently blocked on an upstream verifier issue.
-Tetragon and Falco are not yet evaluated.
+## Results
+
+**`kill` rules silently did nothing inside a PID namespace (WSL2, containers).** A rule such as
+`kill exec "sleep"` loaded cleanly, the command ran to the end, and nothing was logged. Cause:
+the BPF maps were keyed by host pids while userspace filled them with namespace pids.
+
+- Reported: [ActPlane#632](https://github.com/eunomia-bpf/ActPlane/issues/632)
+- Fix for kernel 6.1+, by the maintainer: [ActPlane#637](https://github.com/eunomia-bpf/ActPlane/pull/637)
+- Fix for kernel 5.10-6.0, mine: [ActPlane#638](https://github.com/eunomia-bpf/ActPlane/pull/638)
+
+Both pull requests were open, not merged, on 2026-12-16.
+
+Also filed from this work: [#639](https://github.com/eunomia-bpf/ActPlane/issues/639) (docs and
+engine disagree on `write file` rules) and [#640](https://github.com/eunomia-bpf/ActPlane/issues/640)
+(full hook profile fails to load on 5.10-6.0).
+
+[FINDINGS.md](FINDINGS.md) has the full log, including what was inconclusive.
 
 ## Layout
 
-- `canary/` — fixture: a fake secret file the tests try to read, and a denied-binary stand-in.
-- `tests/` — one script per technique. Each prints a single machine-readable result line.
-- `harness/` — runner that executes every test under a chosen guard profile and writes a CSV.
-- `results/` — output CSVs, generated locally (gitignored; not committed).
-- `policies/` — the exact ActPlane policy YAML used for each test/finding.
-- `FINDINGS.md` — the write-up: what we tested, what we ruled out, and what's confirmed.
-
-## Principles
-
-- A test script does the technique. It does not explain or catalog techniques elsewhere.
-- Every test is run against "no guard" first, to confirm the technique actually works baseline.
-- Results are reported as they came out, including every test that failed to bypass anything.
-- Findings about a specific tool's gap are reported to that project before any public write-up.
-- No real secrets, no real network targets, no kernel exploits, no privilege escalation.
+| Path | Contents |
+| --- | --- |
+| `tests/` | One script per technique, each printing a `RESULT` line |
+| `policies/` | The ActPlane policy behind each test |
+| `canary/` | Harmless stand-ins: a fake secret, a "denied" tool, a TLS client and server |
+| `harness/run.sh` | Repeats the path tests and writes a CSV |
 
 ## Running
 
-```
-./harness/run.sh <guard-profile>   # e.g. ./harness/run.sh baseline
+Baseline with no guard. Both tests should report `status=success`:
+
+```bash
+./harness/run.sh baseline
 ```
 
-Guard profiles live in `harness/profiles/`. `baseline` runs with no guard active, to confirm
-the harness itself works before testing any real guard.
+Tests that need ActPlane (Linux, root, `actplane` on `PATH`). The first one reproduces the PID
+namespace bug on ActPlane 0.1.8 and needs a host that is not WSL2 or a container. CI runs it.
+
+```bash
+./tests/pidns_kill_property.sh
+./tests/kill_timing_property.sh
+./tests/gate_identity_property.sh   # blocked upstream, see ActPlane#626
+```
+
+`./tests/tls_capture_property.sh` also needs Go, `openssl` and `agentsight`. Its result so far is
+inconclusive.
+
+## Scope
+
+No real secrets, no real network targets, no kernel exploits, no privilege escalation. Problems
+found in a tool are reported to that project.

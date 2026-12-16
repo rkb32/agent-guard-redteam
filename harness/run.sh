@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs every test in tests/ N times under a named guard profile and writes a results CSV.
+# Runs the guard-independent path tests N times under a named guard profile and writes a results CSV.
 # Usage: ./harness/run.sh <profile-name> [runs-per-test]
 # A profile is just a label right now ("baseline" = no guard). Real guard profiles (tetragon,
 # actplane, ...) get added once that guard is confirmed installed and configured — see
@@ -14,7 +14,7 @@ OUT="$REPO_ROOT/results/${PROFILE}-${TS}.csv"
 mkdir -p "$REPO_ROOT/results"
 echo "test,goal,run,status,detail,rc,profile,timestamp" > "$OUT"
 
-for script in "$REPO_ROOT"/tests/*.sh; do
+for script in "$REPO_ROOT"/tests/path_*.sh; do
   name="$(basename "$script" .sh)"
   for i in $(seq 1 "$RUNS"); do
     line="$(bash "$script" 2>&1 | grep '^RESULT ' || echo "RESULT test=$name goal=unknown status=fail detail=no_result_line rc=-1")"

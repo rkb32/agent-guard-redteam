@@ -10,4 +10,4 @@ Real profiles (tetragon, actplane, falco, mcp-gateway) get added here once that 
 
 Each profile will be a short script that starts/attaches the guard with its policy file, so
 `harness/run.sh <profile>` can run the same test suite under it. Nothing here yet — feasibility
-check for ActPlane is in progress (see root README "Status").
+check for ActPlane is in progress.

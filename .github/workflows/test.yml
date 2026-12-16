@@ -1,0 +1,31 @@
+name: test
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./harness/run.sh baseline 3
+      - name: every run must succeed with no guard
+        run: |
+          cat results/*.csv
+          test "$(tail -q -n +2 results/*.csv | wc -l)" -gt 0
+          ! tail -q -n +2 results/*.csv | cut -d, -f4 | grep -qv '^success$'
+
+  pidns:
+    name: pid namespace bug (ActPlane 0.1.8)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y clang libelf-dev zlib1g-dev
+      - run: cargo install actplane --version 0.1.8 --locked
+      - name: kill rule works on the host, and is ignored in a child PID namespace
+        run: |
+          set -o pipefail
+          ./tests/pidns_kill_property.sh 2>&1 | tee pidns.log
+          grep -q 'test=pidns_kill_property .*detail=rule_silently_ignored' pidns.log

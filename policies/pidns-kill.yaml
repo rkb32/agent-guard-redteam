@@ -1,0 +1,7 @@
+version: 1
+policy: |
+  source COMMAND = exec "**"
+
+  rule kill-sleep:
+    kill exec "sleep" if COMMAND
+    because "pid namespace test"
