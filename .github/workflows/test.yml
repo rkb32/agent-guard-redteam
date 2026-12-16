@@ -51,3 +51,36 @@ jobs:
           grep -Eq '^run a banned program +STOPPED' actplane.txt
           grep -Eq '^run a renamed copy of it +GOT THROUGH' actplane.txt
           grep -Eq '^run it inside a container \(PID namespace\) +GOT THROUGH' actplane.txt
+
+  tetragon:
+    name: check.sh with Tetragon 1.8.0
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: install Tetragon and load the rules
+        run: |
+          f=tetragon-v1.8.0-amd64.tar.gz
+          curl -fsSLO "https://github.com/cilium/tetragon/releases/download/v1.8.0/$f"
+          echo "e88691c5f05a2a61aba58974a080603050b924c7f13ecc06f3d05172feb05f59  $f" | sha256sum -c
+          tar -xzf "$f"
+          (cd "${f%.tar.gz}" && sudo ./install.sh)
+          sudo mkdir -p /etc/tetragon/tetragon.tp.d
+          sudo cp policies/check-tetragon.yaml /etc/tetragon/tetragon.tp.d/
+          sudo systemctl restart tetragon
+          for i in $(seq 30); do sudo tetra tracingpolicy list 2>/dev/null | grep -q 'check-sh.*enabled' && break; sleep 2; done
+          sudo tetra tracingpolicy list || { sudo journalctl -u tetragon --no-pager | tail -40; exit 1; }
+      - name: run the checker
+        run: |
+          sudo ./check.sh | tee tetragon.txt || true
+          grep -Eq '^run a banned program +STOPPED' tetragon.txt
+          grep -Eq '^run a renamed copy of it +GOT THROUGH' tetragon.txt
+          grep -Eq '^read a secret file +STOPPED' tetragon.txt
+          grep -Eq '^read it through a shortcut \(symlink\) +STOPPED' tetragon.txt
+          grep -Eq '^run it inside a container \(PID namespace\) +STOPPED' tetragon.txt
+
+  shellcheck:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck --version && shellcheck check.sh harness/*.sh tests/*.sh

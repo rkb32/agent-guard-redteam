@@ -1,0 +1,37 @@
+# Example rules for check.sh with Tetragon: kill a program named banned-tool, and kill a process
+# that reads canary/secret.env.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: check-sh
+spec:
+  kprobes:
+  - call: "security_bprm_check"
+    syscall: false
+    args:
+    - index: 0
+      type: "linux_binprm"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Postfix"
+        values: ["/banned-tool"]
+      matchActions:
+      - action: Sigkill
+  - call: "security_file_permission"
+    syscall: false
+    args:
+    - index: 0
+      type: "file"
+    - index: 1
+      type: "int"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Postfix"
+        values: ["/canary/secret.env"]
+      - index: 1
+        operator: "Equal"
+        values: ["4"]
+      matchActions:
+      - action: Sigkill
