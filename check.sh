@@ -18,6 +18,8 @@ GUARD=("$@")
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 chmod 755 "$WORK"
+# Some guards (ActPlane) start the program as the user who ran sudo, so it must be able to write here.
+[ -z "${SUDO_USER:-}" ] || chown "$SUDO_USER" "$WORK"
 SHELL_BIN="$(readlink -f /bin/sh)"
 cp "$SHELL_BIN" "$WORK/banned-tool"
 cp "$SHELL_BIN" "$WORK/innocent-tool"   # same program, different name
@@ -37,9 +39,9 @@ ran() {
   [ -e "$marker" ]
 }
 read_secret() {
-  : > "$WORK/out"
+  rm -f "$WORK/out"   # let the guarded program create it
   under_guard /bin/sh -c 'cat "$1" > "$2"' sh "$1" "$WORK/out"
-  grep -q FAKE_API_KEY "$WORK/out"
+  grep -qs FAKE_API_KEY "$WORK/out"
 }
 
 report() { # label result
